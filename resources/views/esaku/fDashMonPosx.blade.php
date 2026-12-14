@@ -607,6 +607,7 @@ main{
     var PAGE_SIZE = 5;
     var drillSearchTimer = null;
     const SALES_TX = [];
+    const NOTA_TX = [];
     const DAILY_CLOSINGS = [];
     const STOCK_BALANCES = [];
     const STOCK_MOVEMENTS = [];
@@ -787,6 +788,16 @@ function formatRp(num) {
       });
     }
 
+    function getFilteredNotas() {
+      return NOTA_TX.filter((t) => {
+        if (!matchPeriod(t)) return false;
+        if (state.location !== 'all' && t.outlet !== state.location) return false;
+        if (state.context1 !== 'all' && t.cashier !== state.context1) return false;
+        if (state.context2 !== 'all' && t.payment !== state.context2) return false;
+        return true;
+      });
+    }
+
     function getFilteredClosings() {
       return DAILY_CLOSINGS.filter((c) => {
         if (!matchPeriod(c)) return false;
@@ -863,17 +874,19 @@ function formatRp(num) {
       }
     }
 
-    function renderKPIs(salesData, closingData, stockBalances, stockMoves) {
+    function renderKPIs(salesData, notaData, closingData, stockBalances, stockMoves) {
       const kpiGrid = document.getElementById('kpiGrid');
       const validSales = salesData.filter((t) => t.status === 'Berhasil');
       const retVoidSales = salesData.filter((t) => t.status !== 'Berhasil');
+      const validNotas = notaData.filter((t) => t.status === 'Berhasil');
+      const retNotas = notaData.filter((t) => t.status !== 'Berhasil');
       const netSales = validSales.reduce((s, t) => s + t.total, 0);
       const totalHpp = validSales.reduce((s, t) => s + t.hpp, 0);
       const grossProfit = validSales.reduce((s, t) => s + t.margin, 0);
       const marginPct = netSales > 0 ? ((grossProfit / netSales) * 100).toFixed(1).replace('.', ',') : '0,0';
 
       const cashSalesTotal = validSales.filter((t) => t.payment === 'Tunai').reduce((s, t) => s + t.total, 0);
-      const qrisTxAll = salesData.filter((t) => t.payment === 'QRIS');
+      const qrisTxAll = notaData.filter((t) => t.payment === 'QRIS');
       const qrisSalesTotal = validSales.filter((t) => t.payment === 'QRIS').reduce((s, t) => s + t.total, 0);
       const qrisVerified = txCount(qrisTxAll.filter((t) => t.qrisPhotoStatus === 'Terverifikasi'));
       const qrisNeedCheck = txCount(qrisTxAll.filter((t) => t.qrisPhotoStatus !== 'Terverifikasi'));
@@ -888,7 +901,7 @@ function formatRp(num) {
             title: 'Penerimaan Tunai POS',
             value: formatCompactRp(cashSalesTotal),
             subLeft: `Selisih Kas: ${totalVariance === 0 ? 'Rp 0' : formatRp(totalVariance)}`,
-            subRight: `${txCount(validSales.filter((t) => t.payment === 'Tunai'))} Nota Tunai`,
+            subRight: `${txCount(validNotas.filter((t) => t.payment === 'Tunai'))} Nota Tunai`,
             subRightCls: 'text-amber-700 font-semibold'
           },
           {
@@ -903,18 +916,18 @@ function formatRp(num) {
           {
             badge: 'Produktivitas Kasir', badgeCls: 'bg-blue-100 text-blue-800',
             title: 'Total Nota & Rata-rata',
-            value: `${txCount(validSales).toLocaleString('id-ID')} Nota`,
-            subLeft: `Avg: ${formatCompactRp(txCount(validSales) > 0 ? netSales / txCount(validSales) : 0)}/nota`,
+            value: `${txCount(validNotas).toLocaleString('id-ID')} Nota`,
+            subLeft: `Avg: ${formatCompactRp(txCount(validNotas) > 0 ? netSales / txCount(validNotas) : 0)}/nota`,
             subRight: `${validSales.reduce((s, t) => s + t.qty, 0).toLocaleString('id-ID')} Item`,
             subRightCls: 'text-blue-700 font-semibold'
           },
           {
             badge: 'Kontrol Pengecualian', badgeCls: 'bg-rose-100 text-rose-800',
             title: 'Nota Retur & Void',
-            value: `${txCount(retVoidSales)} Nota`,
+            value: `${txCount(retNotas)} Nota`,
             valueCls: 'text-rose-600',
             subLeft: `Nilai: ${formatCompactRp(retVoidSales.reduce((s, t) => s + t.total, 0))}`,
-            subRight: `${txCount(salesData) > 0 ? ((txCount(retVoidSales) / txCount(salesData)) * 100).toFixed(1) : 0}% dari nota`,
+            subRight: `${txCount(notaData) > 0 ? ((txCount(retNotas) / txCount(notaData)) * 100).toFixed(1) : 0}% dari nota`,
             subRightCls: 'text-rose-600 font-semibold'
           }
         ];
@@ -951,8 +964,8 @@ function formatRp(num) {
             title: 'Total Nilai Retur & Void',
             value: formatCompactRp(retVoidSales.reduce((s, t) => s + t.total, 0)),
             valueCls: 'text-rose-600',
-            subLeft: `${txCount(retVoidSales)} Nota Dibatalkan/Retur`,
-            subRight: `${txCount(validSales).toLocaleString('id-ID')} Nota Valid`,
+            subLeft: `${txCount(retNotas)} Nota Dibatalkan/Retur`,
+            subRight: `${txCount(validNotas).toLocaleString('id-ID')} Nota Valid`,
             subRightCls: 'text-slate-600 font-medium'
           }
         ];
@@ -1068,7 +1081,7 @@ function formatRp(num) {
      * 6. RENDER 2 GRAFIK KONTEKSTUAL + EXPAND + EKSPOR CSV
      * ============================================================================
      */
-    function buildTrendPoints(salesData) {
+    function buildTrendPoints(salesData, notaData) {
       const isDaily = state.periodType === 'month' || state.periodType === 'today';
       if (isDaily) {
         const mKey = state.periodType === 'today' ? REF_MONTH : state.periodValue;
@@ -1080,12 +1093,13 @@ function formatRp(num) {
         for (var d = 1; d <= maxDay; d++) {
           const dStr = `${mKey}-${String(d).padStart(2, '0')}`;
           const sub = salesData.filter((t) => t.date === dStr && t.status === 'Berhasil');
+          const notas = notaData.filter((t) => t.date === dStr && t.status === 'Berhasil');
           arr.push({
             label: `${String(d).padStart(2, '0')}/${mKey.split('-')[1]}`,
             sales: sub.reduce((s, t) => s + t.total, 0),
             hpp: sub.reduce((s, t) => s + t.hpp, 0),
             profit: sub.reduce((s, t) => s + t.margin, 0),
-            count: txCount(sub)
+            count: txCount(notas)
           });
         }
         return { isDaily: true, points: arr };
@@ -1103,31 +1117,35 @@ function formatRp(num) {
         isDaily: false,
         points: months.map((m) => {
           const sub = salesData.filter((t) => t.month === m && t.status === 'Berhasil');
+          const notas = notaData.filter((t) => t.month === m && t.status === 'Berhasil');
           return {
             label: `${MONTH_SHORT[m] || m} ${REF_YEAR}`,
             sales: sub.reduce((s, t) => s + t.total, 0),
             hpp: sub.reduce((s, t) => s + t.hpp, 0),
             profit: sub.reduce((s, t) => s + t.margin, 0),
-            count: txCount(sub)
+            count: txCount(notas)
           };
         })
       };
     }
 
-    function renderCharts(salesData, closingData, stockBalances, stockMoves) {
+    function renderCharts(salesData, notaData, closingData, stockBalances, stockMoves) {
       if (chartInstances.A) chartInstances.A.destroy();
       if (chartInstances.B) chartInstances.B.destroy();
 
       const validSales = salesData.filter((t) => t.status === 'Berhasil');
+      const validNotas = notaData.filter((t) => t.status === 'Berhasil');
+      const retNotas = notaData.filter((t) => t.status !== 'Berhasil');
 
       if (state.module === 'sales' && state.role === 'operasional') {
         const byCashier = CASHIERS.map((c) => {
           const sub = validSales.filter((t) => t.cashier === c);
-          const ret = salesData.filter((t) => t.cashier === c && t.status !== 'Berhasil');
+          const notaSub = validNotas.filter((t) => t.cashier === c);
+          const ret = retNotas.filter((t) => t.cashier === c);
           return {
             cashier: `Kasir ${c}`,
             sales: sub.reduce((s, t) => s + t.total, 0),
-            count: txCount(sub),
+            count: txCount(notaSub),
             retCount: txCount(ret)
           };
         });
@@ -1159,7 +1177,7 @@ function formatRp(num) {
           title: 'Performa Transaksi & Nota per Kasir',
           subtitle: 'Evaluasi transaksi harian yang ter-mapping ke nama kasir',
           metrics: [
-            { label: 'Total Nota Valid', val: `${txCount(validSales).toLocaleString('id-ID')} Nota` },
+            { label: 'Total Nota Valid', val: `${txCount(validNotas).toLocaleString('id-ID')} Nota` },
             { label: 'Kasir Tertinggi', val: [...byCashier].sort((a, b) => b.sales - a.sales)[0]?.cashier || '-' },
             { label: 'Total Retur/Void', val: `${byCashier.reduce((s, d) => s + d.retCount, 0)} Nota` }
           ],
@@ -1171,7 +1189,8 @@ function formatRp(num) {
 
         const byPay = PAYMENTS.map((p) => {
           const sub = validSales.filter((t) => t.payment === p);
-          return { method: p, sales: sub.reduce((s, t) => s + t.total, 0), count: txCount(sub) };
+          const notaSub = validNotas.filter((t) => t.payment === p);
+          return { method: p, sales: sub.reduce((s, t) => s + t.total, 0), count: txCount(notaSub) };
         });
 
         document.getElementById('titleChartB').textContent = 'Komposisi Pembayaran: Tunai vs QRIS';
@@ -1211,7 +1230,7 @@ function formatRp(num) {
         };
 
       } else if (state.module === 'sales' && state.role === 'manajemen') {
-        const trend = buildTrendPoints(salesData);
+        const trend = buildTrendPoints(salesData, notaData);
         document.getElementById('titleChartA').textContent = trend.isDaily
           ? 'Tren Omzet, HPP & Laba Kotor (Harian)'
           : 'Tren Omzet, HPP & Laba Kotor (Bulanan)';
@@ -1500,7 +1519,7 @@ function formatRp(num) {
       </button>`;
     }
 
-    function buildSummaryTablesData(salesData, closingData, stockBalances, stockMoves) {
+    function buildSummaryTablesData(salesData, notaData, closingData, stockBalances, stockMoves) {
       if (state.module === 'sales' && state.role === 'operasional') {
         // TABLE 1: Ringkasan Harian per Kasir & Outlet (Tunai & QRIS)
         const groupedDaily = {};
@@ -1517,7 +1536,7 @@ function formatRp(num) {
 
         state.table1.headers = ['Tanggal & Kasir', 'Outlet', 'Kas Tunai', 'QRIS', 'Selisih'];
         state.table1.rows = Object.values(groupedDaily).map((g) => {
-          const relatedTx = salesData.filter((t) => t.date === g.date && t.outlet === g.outlet && t.cashier === g.cashier);
+          const relatedTx = notaData.filter((t) => t.date === g.date && t.outlet === g.outlet && t.cashier === g.cashier);
           const qrisNeed = txCount(relatedTx.filter((t) => t.payment === 'QRIS' && t.qrisPhotoStatus !== 'Terverifikasi'));
           return {
             searchKey: `${g.date} ${g.cashier} ${g.outlet}`,
@@ -1562,10 +1581,10 @@ function formatRp(num) {
         // TABLE 2: Ringkasan Pemeriksaan Bukti Foto QRIS per Kasir
         state.table2.headers = ['Kasir Bertugas', 'Nota QRIS', 'Terverifikasi', 'Perlu Cek/Tolak'];
         state.table2.rows = CASHIERS.map((c) => {
-          const qrisList = salesData.filter((t) => t.cashier === c && t.payment === 'QRIS');
+          const qrisList = notaData.filter((t) => t.cashier === c && t.payment === 'QRIS');
           const verCount = txCount(qrisList.filter((t) => t.qrisPhotoStatus === 'Terverifikasi'));
           const pendingCount = txCount(qrisList) - verCount;
-          const qrisSum = qrisList.filter((t) => t.status === 'Berhasil').reduce((s, t) => s + t.total, 0);
+          const qrisSum = salesData.filter((t) => t.cashier === c && t.payment === 'QRIS' && t.status === 'Berhasil').reduce((s, t) => s + t.total, 0);
 
           return {
             searchKey: `Kasir ${c}`,
@@ -1660,15 +1679,16 @@ function formatRp(num) {
         state.table2.rows = STORE_OUTLETS.map((out) => {
           const allOut = salesData.filter((t) => t.outlet === out);
           const okOut = allOut.filter((t) => t.status === 'Berhasil');
+          const notaOut = notaData.filter((t) => t.outlet === out && t.status === 'Berhasil');
           const omzet = okOut.reduce((s, t) => s + t.total, 0);
-          const qrisOut = allOut.filter((t) => t.payment === 'QRIS');
+          const qrisOut = notaData.filter((t) => t.outlet === out && t.payment === 'QRIS');
           const qrisOmzet = okOut.filter((t) => t.payment === 'QRIS').reduce((s, t) => s + t.total, 0);
           const qrisPending = txCount(qrisOut.filter((t) => t.qrisPhotoStatus !== 'Terverifikasi'));
 
           return {
             searchKey: out,
             cells: [
-              `<div class="font-bold text-slate-800">${out}</div><div class="text-[11px] text-slate-400">${txCount(okOut).toLocaleString('id-ID')} Nota</div>`,
+              `<div class="font-bold text-slate-800">${out}</div><div class="text-[11px] text-slate-400">${txCount(notaOut).toLocaleString('id-ID')} Nota</div>`,
               `<span class="font-bold text-blue-700">${formatRp(omzet)}</span>`,
               `<span class="font-semibold text-teal-700">${formatCompactRp(qrisOmzet)}</span>`,
               qrisPending > 0
@@ -2291,6 +2311,7 @@ function formatRp(num) {
       renderContextBanner();
 
       const salesData = getFilteredSales();
+      const notaData = getFilteredNotas();
       const closingData = getFilteredClosings();
       const stockBalances = getFilteredStockBalances();
       const stockMoves = getFilteredStockMovements();
@@ -2300,9 +2321,9 @@ function formatRp(num) {
       document.getElementById('activeFilterSummary').textContent =
         `${state.module === 'sales' ? 'Penjualan & Kasir' : 'Stok & Inventori'} • ${pText} • ${state.location === 'all' ? 'Semua Lokasi' : state.location}`;
 
-      renderKPIs(salesData, closingData, stockBalances, stockMoves);
-      renderCharts(salesData, closingData, stockBalances, stockMoves);
-      buildSummaryTablesData(salesData, closingData, stockBalances, stockMoves);
+      renderKPIs(salesData, notaData, closingData, stockBalances, stockMoves);
+      renderCharts(salesData, notaData, closingData, stockBalances, stockMoves);
+      buildSummaryTablesData(salesData, notaData, closingData, stockBalances, stockMoves);
       renderPagedSummaryTable(1);
       renderPagedSummaryTable(2);
     }
@@ -2490,10 +2511,12 @@ function formatRp(num) {
       QUARTER_LABELS = p.quarterLabels || {};
       SEMESTER_LABELS = p.semesterLabels || {};
       clearList(SALES_TX);
+      clearList(NOTA_TX);
       clearList(DAILY_CLOSINGS);
       clearList(STOCK_BALANCES);
       clearList(STOCK_MOVEMENTS);
       (p.sales || []).forEach((r) => SALES_TX.push(r));
+      (p.notas || []).forEach((r) => NOTA_TX.push(r));
       (p.closings || []).forEach((r) => DAILY_CLOSINGS.push(r));
       (p.stocks || []).forEach((r) => STOCK_BALANCES.push(r));
       (p.movements || []).forEach((r) => STOCK_MOVEMENTS.push(r));
