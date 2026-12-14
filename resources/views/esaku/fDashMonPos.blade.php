@@ -34,7 +34,7 @@ main{
 #saku-pos-dash .hover\:bg-teal-500:hover{background-color:#14b8a6 !important}
 #saku-pos-dash .text-rose-800{color:#9f1239 !important}
 #saku-pos-dash .border-rose-200{border-color:#fecdd3 !important}
-#saku-pos-dash > header.sticky{top:60px !important;z-index:30 !important}
+#saku-pos-dash > header.sticky{top:60px !important;z-index:2 !important}
 #saku-pos-dash main{margin:0 !important;margin-top:60px !important}
 #saku-pos-dash.is-loading{min-height:480px !important}
 #saku-pos-dash #sakuDashLoading{position:absolute !important;top:0 !important;right:0 !important;bottom:0 !important;left:0 !important;z-index:40 !important;display:flex !important;align-items:center !important;justify-content:center !important;background:rgba(241,245,249,.94) !important}
