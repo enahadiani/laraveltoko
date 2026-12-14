@@ -41,3 +41,8 @@ Route::get('sdm-detail-bpjs-kerja-unregister', 'Esaku\Sdm\DashboardDetailBPJSCon
 
 Route::get('sdm-detail-client-pie', 'Esaku\Sdm\DashboardDetailClientController@getDataClientPie');
 Route::get('sdm-detail-client-data', 'Esaku\Sdm\DashboardDetailClientController@getDataClient');
+
+Route::get('monitoring-pos', 'Esaku\Dashboard\MonitoringPosController@index');
+Route::get('monitoring-pos-drill', 'Esaku\Dashboard\MonitoringPosController@drill');
+Route::get('monitoring-pos-qris', 'Esaku\Dashboard\MonitoringPosController@showQris');
+Route::post('monitoring-pos-qris', 'Esaku\Dashboard\MonitoringPosController@saveQris');
