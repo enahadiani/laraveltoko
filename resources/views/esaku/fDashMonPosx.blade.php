@@ -95,7 +95,7 @@ main{
             </svg>
             <span>Monitoring Penjualan & Kasir</span>
           </button>
-          <button type="button" data-module="stock" class="module-tab flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer">
+          <button type="button" data-module="stock" aria-disabled="true" title="Monitoring stok sementara dinonaktifkan" class="module-tab flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-500 opacity-50 cursor-not-allowed">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
             </svg>
@@ -2288,6 +2288,10 @@ function formatRp(num) {
      */
     function updateTabStyles() {
       document.querySelectorAll('.module-tab').forEach((btn) => {
+        if (btn.getAttribute('aria-disabled') === 'true') {
+          btn.className = 'module-tab flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-500 opacity-50 cursor-not-allowed';
+          return;
+        }
         const active = btn.dataset.module === state.module;
         btn.className = active
           ? 'module-tab flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-blue-600 text-white shadow-sm cursor-pointer'
@@ -2331,6 +2335,7 @@ function formatRp(num) {
     function bindDashboardEvents() {
       document.querySelectorAll('.module-tab').forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (btn.getAttribute('aria-disabled') === 'true') return;
           state.module = btn.dataset.module;
           state.table1.page = 1;
           state.table2.page = 1;
