@@ -234,7 +234,7 @@ main{
             </div>
             <p id="subChartA" class="text-xs text-slate-500 mt-0.5">Deskripsi Grafik A</p>
           </div>
-          <button type="button" onclick="openExpandModal('A')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold border border-slate-200 transition-colors shrink-0 cursor-pointer">
+          <button type="button" data-expand="A" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold border border-slate-200 transition-colors shrink-0 cursor-pointer">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
             </svg>
@@ -256,7 +256,7 @@ main{
             </div>
             <p id="subChartB" class="text-xs text-slate-500 mt-0.5">Deskripsi Grafik B</p>
           </div>
-          <button type="button" onclick="openExpandModal('B')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold border border-slate-200 transition-colors shrink-0 cursor-pointer">
+          <button type="button" data-expand="B" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold border border-slate-200 transition-colors shrink-0 cursor-pointer">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
             </svg>
@@ -2115,9 +2115,59 @@ function formatRp(num) {
       bindQrisButtons(tbody);
     }
 
+    function copyChartColor(color, fallback) {
+      if (typeof color === 'string') return color;
+      if (Array.isArray(color) && color.every((item) => typeof item === 'string')) return color.slice();
+      return fallback;
+    }
+
+    function cloneChartConfig(cfg) {
+      const scales = {};
+      const sourceScales = (cfg.options && cfg.options.scales) || {};
+      Object.keys(sourceScales).forEach((key) => {
+        const scale = sourceScales[key] || {};
+        scales[key] = {
+          beginAtZero: true,
+          position: scale.position,
+          grid: scale.grid ? { drawOnChartArea: scale.grid.drawOnChartArea !== false } : undefined,
+          ticks: {
+            font: { size: 11 },
+            callback: scale.ticks && scale.ticks.callback ? scale.ticks.callback : undefined
+          }
+        };
+      });
+      const legend = cfg.options && cfg.options.plugins && cfg.options.plugins.legend;
+      return {
+        type: cfg.type,
+        data: {
+          labels: Array.isArray(cfg.data.labels) ? cfg.data.labels.slice() : [],
+          datasets: (cfg.data.datasets || []).map((ds) => ({
+            label: ds.label,
+            data: Array.isArray(ds.data) ? ds.data.map((value) => (value && typeof value === 'object' ? Number(value.y) || 0 : value)) : [],
+            backgroundColor: copyChartColor(ds.backgroundColor, '#2563eb'),
+            borderColor: copyChartColor(ds.borderColor, '#2563eb'),
+            borderWidth: ds.borderWidth,
+            type: ds.type,
+            yAxisID: ds.yAxisID,
+            borderRadius: ds.borderRadius,
+            pointRadius: ds.pointRadius,
+            fill: ds.fill,
+            tension: ds.tension
+          }))
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: cfg.options && cfg.options.cutout,
+          plugins: legend ? { legend: { position: legend.position || 'bottom', labels: { font: { size: 12 } } } } : {},
+          scales: Object.keys(scales).length ? scales : undefined
+        }
+      };
+    }
+
     function openExpandModal(slot) {
       const payload = state.expandPayloads[slot];
-      if (!payload) return;
+      if (!payload || !payload.chartConfig) return;
       state.expandActive = slot;
 
       document.getElementById('expandTitle').textContent = payload.title;
@@ -2140,15 +2190,15 @@ function formatRp(num) {
         </tr>
       `).join('');
 
-      if (chartInstances.expand) chartInstances.expand.destroy();
-      const clonedConfig = {
-        type: payload.chartConfig.type,
-        data: JSON.parse(JSON.stringify(payload.chartConfig.data)),
-        options: { ...payload.chartConfig.options, responsive: true, maintainAspectRatio: false }
-      };
-      chartInstances.expand = new Chart(document.getElementById('canvasExpandModal'), clonedConfig);
-
       document.getElementById('expandModal').classList.remove('hidden');
+      if (chartInstances.expand) {
+        chartInstances.expand.destroy();
+        chartInstances.expand = null;
+      }
+      const clonedConfig = cloneChartConfig(payload.chartConfig);
+      requestAnimationFrame(() => {
+        chartInstances.expand = new Chart(document.getElementById('canvasExpandModal'), clonedConfig);
+      });
     }
 
     function downloadExpandCsv() {
@@ -2436,6 +2486,9 @@ function formatRp(num) {
         if (e.target.id === 'drillModal') document.getElementById('drillModal').classList.add('hidden');
       });
 
+      document.querySelectorAll('[data-expand]').forEach((btn) => {
+        btn.addEventListener('click', () => openExpandModal(btn.getAttribute('data-expand')));
+      });
       document.getElementById('btnCloseExpand').addEventListener('click', () => {
         document.getElementById('expandModal').classList.add('hidden');
       });
